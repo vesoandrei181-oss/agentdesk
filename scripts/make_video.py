@@ -76,9 +76,10 @@ SCENES = [
           "请注意，这里所有数字都来自真实运行记录，不是写死的假数据。",
           "dashboard"),
     Scene("s03_meetings",
-          "进入会议纪要。新建一场会只要两步：贴上带时间戳的转写，或者直接贴对话文本。"
-          "左边是实时解析预览，它会识别时间戳和说话人前缀。分析走后台任务，页面轮询状态，"
-          "用户不用干等，一场十二段的会大概三十秒出结果。",
+          "进入会议纪要。新建一场会，可以贴上带时间戳的转写，也可以直接上传录音，由本机 whisper 模型转写。"
+          "这是录音转出的四段文字，都带时间戳，点一下能回听，改好错别字和说话人后填入转写框。"
+          "实时解析预览会识别时间戳和说话人前缀，确认后写库并触发分析，页面轮询状态，"
+          "一场十二段的会大概三十秒出结果。",
           "meetings"),
     Scene("s04_evidence",
           "打开第一场会。上面这排是统计：五条决议、四条待办、证据覆盖四比五。重点看第二个页签，证据链。"
@@ -217,10 +218,23 @@ def act(page: Page, key: str, seconds: float) -> None:
             page.mouse.wheel(0, -600)
         elif key == "meetings":
             page.goto(f"{BASE}/meetings", wait_until="networkidle")
-            page.wait_for_timeout(1000)
+            page.wait_for_timeout(800)
             click_text(page, "新建会议")
-            page.wait_for_timeout(1200)
-            fill_until(page, seconds * 0.55 - (time.time() - t0))
+            page.wait_for_timeout(1000)
+            click_text(page, "上传录音（本地转写）")
+            page.wait_for_timeout(600)
+            page.locator('input[type=file]').set_input_files(str(ROOT / "data" / "asr_test" / "sample.mp3"))
+            page.wait_for_timeout(500)
+            click_text(page, "开始转写")
+            try:
+                page.get_by_text("填入下方转写文本").wait_for(timeout=90000)
+            except Exception:  # noqa: BLE001
+                print("  [warn] 转写结果未在 90 秒内出现")
+            page.wait_for_timeout(900)
+            click_text(page, "填入下方转写文本")
+            page.wait_for_timeout(900)
+            slow_scroll(page, 320, 1400)
+            fill_until(page, seconds * 0.9 - (time.time() - t0))
             page.keyboard.press("Escape")
             page.wait_for_timeout(400)
             fill_until(page, seconds - (time.time() - t0))

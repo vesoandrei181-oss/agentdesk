@@ -5,7 +5,7 @@
  * - SSE 问答单独走 fetch + ReadableStream，避免 EventSource 不能带 header 的限制
  */
 import type {
-  BoardResp, ChatTurn, Citation, DocDetail, DocSummary, DocTemplate, EstimateResp,
+  AsrResult, BoardResp, ChatTurn, Citation, DocDetail, DocSummary, DocTemplate, EstimateResp,
   KbDoc, LoginResp, MeetingDetail, MeetingSummary, Overview, TraceResp, WeeklyDigest, WriteResult,
   RunInfo, Task,
 } from '@/types';
@@ -91,6 +91,12 @@ export const api = {
   analyze: (id: number, sync = false) => post<{ ok: boolean; status: string }>(`/api/meetings/${id}/analyze?sync=${sync ? 1 : 0}`),
   meetingTrace: (id: number) => request<TraceResp>(`/api/meetings/${id}/trace`),
   meetingExportUrl: (id: number, fmt: 'md' | 'docx') => `/api/meetings/${id}/export?fmt=${fmt}`,
+  transcribeAudio: (file: File, language = 'zh') => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('language', language);
+    return request<AsrResult>('/api/meetings/transcribe', { method: 'POST', body: form });
+  },
 
   docs: () => request<{ items: DocSummary[] }>('/api/docs'),
   templates: () => request<{ items: DocTemplate[] }>('/api/docs/templates'),

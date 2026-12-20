@@ -17,7 +17,7 @@ from .config import ROOT_DIR, settings
 from .db import init_db
 from .core.providers import get_provider
 from .core.routing import runtime
-from .routers import auth, docs, insights, kb, meetings, prefs, tasks
+from .routers import auth, docs, insights, kb, meetings, prefs, tasks, transcribe
 
 app = FastAPI(
     title="AgentDesk API",
@@ -33,7 +33,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for module in (auth, meetings, docs, kb, tasks, insights, prefs):
+for module in (auth, meetings, docs, kb, tasks, insights, prefs, transcribe):
     app.include_router(module.router)
 
 

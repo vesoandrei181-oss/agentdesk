@@ -31,3 +31,5 @@ videos/
 *.log
 .vite/
 *.mp4
+models/
+data/asr_test/

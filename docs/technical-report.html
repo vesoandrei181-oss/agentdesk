@@ -55,15 +55,15 @@
   <h1>智协台 AgentDesk</h1>
   <div class="sub">把一场会开成能追踪的决议、待办和可引用的知识</div>
   <p class="lead" style="max-width:150mm">
-    一个由多 Agent 协作驱动的办公平台：会议转写进来，出去的是带原文引用、经过独立复核、
+    一个由多 Agent 协作驱动的办公平台：会议录音或转写稿进来，出去的是带原文引用、经过独立复核、
     能直接变成任务和责任人的纪要与周报；文档修改以补丁形式呈现，逐句可审；
     知识库问答每一句都指回原文档页码。文档记录了我们为什么这样设计、哪些选择被实测数据推翻过。
   </p>
   <div class="meta">
     团队：孟嘉祺（产品设计与整体架构、后端编排与检索、部署运维）　杜春晓（前端工程与设计系统、交互可视化、测试与演示材料）<br />
     学校：哈尔滨信息工程学院<br />
-    技术栈：FastAPI + SQLAlchemy + 自研 agentdesk_core / React 18 + TypeScript + Vite + Tailwind<br />
-    文档版本：v1.0　　日期：2026 年 9 月
+    技术栈：FastAPI + SQLAlchemy + 自研 agentdesk_core + faster-whisper / React 18 + TypeScript + Vite + Tailwind<br />
+    文档版本：v1.1　　日期：2026 年 12 月
   </div>
 </section>
 
@@ -73,11 +73,11 @@
   <div><span>2　需求分析</span><span>5</span></div>
   <div><span>3　系统架构设计</span><span>7</span></div>
   <div><span>4　AI 技术方案（选型、集成、优化）</span><span>9</span></div>
-  <div><span>5　核心功能实现</span><span>13</span></div>
-  <div><span>6　测试与部署</span><span>15</span></div>
-  <div><span>7　创新点</span><span>17</span></div>
-  <div><span>8　总结与展望</span><span>19</span></div>
-  <div><span>附录 A　接口清单　附录 B　目录结构</span><span>20</span></div>
+  <div><span>5　核心功能实现</span><span>14</span></div>
+  <div><span>6　测试与部署</span><span>16</span></div>
+  <div><span>7　创新点</span><span>19</span></div>
+  <div><span>8　总结与展望</span><span>21</span></div>
+  <div><span>附录 A　接口清单　附录 B　目录结构</span><span>22</span></div>
 </div>
 
 <h2 class="pagebreak">1　项目概述</h2>
@@ -108,11 +108,11 @@
 <table>
   <tr><th style="width:28mm">交付物</th><th>内容</th><th style="width:34mm">位置</th></tr>
   <tr><td>Web 应用</td><td>12 个页面：工作台、会议纪要、会议详情（4 个 Tab）、智能写作、知识库、任务看板、智能周报、运行观测、运行详情、设置、登录</td><td><span class="mono">apps/web</span></td></tr>
-  <tr><td>后端服务</td><td>48 个 REST 接口 + 2 个 SSE 流式接口，7 个业务路由模块</td><td><span class="mono">apps/api</span></td></tr>
-  <tr><td>Agent 内核</td><td>6 个协作 Agent + 3 个辅助 Agent，编排、证据校验、缓存、路由、脱敏各自独立成模块</td><td><span class="mono">apps/api/app/core</span></td></tr>
+  <tr><td>后端服务</td><td>43 个 API 接口（含 2 个 SSE 流式接口），8 个业务路由模块，含本地录音转写</td><td><span class="mono">apps/api</span></td></tr>
+  <tr><td>Agent 内核</td><td>6 个协作 Agent + 3 个辅助 Agent + 本地语音转写（faster-whisper），编排、证据校验、缓存、路由、脱敏各自独立成模块</td><td><span class="mono">apps/api/app/core</span></td></tr>
   <tr><td>演示数据</td><td>3 场会议（26 段转写 / 11 条决议 / 10 条待办）、16 条任务、3 份知识资料、14 天运行历史</td><td><span class="mono">apps/api/seed</span></td></tr>
-  <tr><td>评测与脚本</td><td>质量评测、链路计时、推理开关对照实验、端到端冒烟</td><td><span class="mono">scripts/</span></td></tr>
-  <tr><td>部署</td><td>Dockerfile + compose + Caddy 反代 + Cloudflare 隧道三种方案</td><td><span class="mono">deploy/</span></td></tr>
+  <tr><td>评测与脚本</td><td>质量评测、链路计时、推理开关对照实验、文本与录音端到端冒烟</td><td><span class="mono">scripts/</span></td></tr>
+  <tr><td>部署</td><td>Dockerfile + compose + Caddy 反代 + Cloudflare 隧道三种方案，含模型挂载与预下载说明</td><td><span class="mono">deploy/</span></td></tr>
 </table>
 
 <h3>1.4 立项时的三条自我约束</h3>
@@ -151,7 +151,7 @@
 <h3>2.3 功能范围</h3>
 <table>
   <tr><th style="width:26mm">模块</th><th>做什么</th><th style="width:44mm">明确不做</th></tr>
-  <tr><td>会议纪要</td><td>粘贴/导入转写 → 分段、抽取决议与待办、独立复核、生成摘要、导出 Markdown/Word</td><td>不做实时录音与语音识别（转写交给专业工具，我们负责理解）</td></tr>
+  <tr><td>会议纪要</td><td>上传录音（本地 faster-whisper 转写）或粘贴/导入转写 → 分段、抽取决议与待办、独立复核、生成摘要、导出 Markdown/Word</td><td>不做实时边录边转与说话人分离（转写离线批处理，说话人可手改或留空）</td></tr>
   <tr><td>证据链</td><td>每条决议挂原文引文、说话人、时间点，点击跳转到转写原文</td><td>不做音频波形对齐（时间戳够用）</td></tr>
   <tr><td>智能写作</td><td>文档编辑 + 一句话指令改写，输出可逐条勾选的差异块</td><td>不做多人实时协同编辑（先解决 AI 介入的可控性）</td></tr>
   <tr><td>知识库</td><td>上传 PDF/Word/Markdown，混合检索 + 流式问答 + 引用强弱标注</td><td>不做网页爬取，不做图片 OCR</td></tr>
@@ -164,6 +164,7 @@
 <table>
   <tr><th style="width:34mm">维度</th><th>目标</th><th>实测</th></tr>
   <tr><td>一场会（12 段转写）分析耗时</td><td>&lt; 60 秒</td><td class="good">31.5 ~ 39.1 秒</td></tr>
+  <tr><td>录音转写（18.9 秒样本，本地 CPU）</td><td>&lt; 30 秒</td><td class="good">约 6.7 ~ 12.4 秒，4 段</td></tr>
   <tr><td>单场会成本</td><td>&lt; $0.05</td><td class="good">$0.0055 ~ $0.0065</td></tr>
   <tr><td>知识库问答首字延迟</td><td>&lt; 2 秒</td><td class="good">约 1.1 秒（流式首 token）</td></tr>
   <tr><td>知识库问答整轮</td><td>&lt; 10 秒</td><td>7.16 秒（含精排与引用校验）</td></tr>
@@ -182,9 +183,9 @@
 </p>
 <div class="arch">
   <div class="layer"><b>表现层</b>　React 18 + TypeScript + Vite + Tailwind　｜　12 个页面路由、SSE 流式渲染、Diff 勾选交互、看板拖拽前的手动流转</div>
-  <div class="layer"><b>接口层</b>　FastAPI 路由（auth / meetings / docs / kb / tasks / insights / prefs）　｜　Bearer 鉴权、工作区上下文、后台任务、SSE</div>
+  <div class="layer"><b>接口层</b>　FastAPI 路由（auth / meetings / transcribe / docs / kb / tasks / insights / prefs）　｜　Bearer 鉴权、工作区上下文、后台任务、SSE</div>
   <div class="layer"><b>Agent 编排层</b>　pipeline（会议）· writer（写作）· rag（问答）· predict（工期）　｜　每一步写 RunStep，可回放</div>
-  <div class="layer"><b>AI 基础设施</b>　结构化输出契约（JSON 自愈）· 证据校验 · 语义缓存 · 四档模型路由 · PII 脱敏 · 成本记账</div>
+  <div class="layer"><b>AI 基础设施</b>　结构化输出契约（JSON 自愈）· 证据校验 · 语义缓存 · 四档模型路由 · PII 脱敏 · 成本记账 · 本地语音转写</div>
   <div class="layer"><b>数据层</b>　SQLite（WAL）+ SQLAlchemy 2.0　｜　14 张表：用户/工作区/会议/片段/决议/待办/文档/知识库/切片/任务/运行/步骤/会话/审计</div>
 </div>
 <div class="cap">图 3-1　分层结构。AI 能力被当作基础设施，而不是散落在业务代码里的调用</div>
@@ -209,10 +210,16 @@
 
 <h3>3.4 会议分析流水线</h3>
 <p>
+  音频入口在六步之前多一步本地转写：faster-whisper 把录音转成带起止毫秒的片段，用户校对说话人和文字后
+  进入同一条流水线；转写片段与手工转写完全同构（idx / speaker / start_ms / end_ms / text），
+  因此下游证据校验不区分来源（见 §4.8）。
+</p>
+<p>
   六个 Agent 串成一条流水线，其中"抽决议"和"抽待办"两步并行，因为它们都只依赖分段结果，彼此没有先后关系。
   串行的部分只保留真正有依赖的环节。
 </p>
 <div class="flow">
+  <div class="step"><em>⓪ transcribe</em>本地 faster-whisper 把录音转成带时间戳片段（仅音频来源）</div>
   <div class="step"><em>① scribe</em>清洗转写、识别说话人、去掉口头语</div>
   <div class="step"><em>② segmenter</em>切议题，给每段打主题标签</div>
   <div class="step"><em>③ decider</em>抽决议/风险/未决问题 + 引文</div>
@@ -373,7 +380,50 @@ reranker  →  用问题重排，把"能直接回答"的片段提到前面</pre>
   而后者才是纪要需要的语义。
 </p>
 
-<h3>4.8 优化策略与结果</h3>
+<h3>4.8 本地语音转写：选型理由、集成方式与优化策略</h3>
+<p>
+  会议纪要的第一环是"把话变成字"。我们没有把录音交给第三方语音服务，而是在服务端集成
+  <span class="mono">faster-whisper</span>（CTranslate2 推理后端）做本地转写，理由有三点：
+</p>
+<ul>
+  <li><b>数据边界。</b>会议录音是敏感度最高的输入。音频只上传到自己的服务，转写完成后临时文件立即删除，
+      不出本机、不经过外部语音 API；离线环境预置模型后也能工作。</li>
+  <li><b>部署成本。</b>whisper.cpp 需要自行编译二进制并转换模型，环境差异大；faster-whisper 是纯 pip 依赖，
+      CPU + int8 量化即可运行，<span class="mono">small</span> 模型约 480 MB，一台 1–2 核的小机器就能跑。</li>
+  <li><b>与现有链路同构。</b>我们需要的不是一段长文本，而是带时间戳、可校对、可直接进入证据链的分段。
+      转写结果直接输出 <span class="mono">{idx, speaker, start_ms, end_ms, text, confidence}</span>，
+      下游六步流水线不区分录音来源和手工转写。</li>
+</ul>
+<p>
+  <b>集成方式。</b>接口 <span class="mono">POST /api/meetings/transcribe</span> 接收 multipart 音频
+  （<span class="mono">file</span> + <span class="mono">language=zh</span>，Bearer 鉴权 + 工作区上下文）。
+  后端按 1 MB 分块写入临时文件并限制总大小（默认 50 MB），转写后再按 <span class="mono">info.duration</span>
+  校验时长上限（默认 60 分钟）；无论成功失败，临时文件都在 <span class="mono">finally</span> 里删除，
+  服务端不长期保存原始录音。模型按需加载并缓存（<span class="mono">lru_cache(maxsize=2)</span>），
+  服务启动不等模型加载；依赖缺失或模型加载失败时抛 <span class="mono">AsrUnavailable</span>，
+  接口返回 503 并提示改用"粘贴转写文本"路径，不阻塞整个会议模块。前端
+  <span class="mono">AudioImport</span> 组件用 objectURL 在浏览器内播放录音，点时间戳可跳到对应秒数，
+  用户可逐段修正说话人与文字，再一键填入转写框——之后的建会、分析、证据校验与原流程完全一致。
+</p>
+<p>
+  <b>转写策略。</b>模型解析顺序是 <span class="mono">ASR_MODEL_PATH</span> →
+  仓库内 <span class="mono">models/faster-whisper-&lt;size&gt;</span> → 模型名（自动下载到
+  <span class="mono">models/hf-cache</span>）。推理时开启 VAD 过滤静音段，减少空白处的幻觉；
+  关闭 <span class="mono">condition_on_previous_text</span> 避免长音频重复循环；
+  <span class="mono">beam_size=5</span>；中文场景用简体提示词（<span class="mono">ASR_INITIAL_PROMPT</span>）
+  把输出拉回简体与规范标点。CPU 线程数默认取 <span class="mono">min(8, cpu_count)</span>，
+  可用 <span class="mono">ASR_CPU_THREADS</span> 覆盖；<span class="mono">compute_type=int8</span>
+  把内存控制在约 1–1.5 GB。分段置信度取 <span class="mono">exp(avg_logprob)</span> 只作界面参考，
+  证据是否成立仍由引文回查原文决定。
+</p>
+<p>
+  <b>实测。</b>18.9 秒的会议录音（<span class="mono">data/asr_test/sample.mp3</span>）在本地 CPU（small / int8）
+  上转出 4 段，首次约 12.4 秒、后续约 6.7 秒；同步分析后生成 3 条决议（全部通过引文回查）和 2 条待办。
+  转写稿里存在同音错别字（人名、专有词），这正是保留"逐段校对 + 点时间戳回听"的原因：
+  本地模型先把脏活干完，人只做校对，而结论仍被证据链约束。
+</p>
+
+<h3>4.9 优化策略与结果</h3>
 <table>
   <tr><th style="width:34mm">优化项</th><th>做法</th><th>效果</th></tr>
   <tr><td>关闭思维链</td><td>抽取类 Agent 在请求里显式传 <span class="mono">thinking: disabled</span></td><td>decider 从 49.5 s → 3.9 s（-92%）</td></tr>
@@ -382,6 +432,7 @@ reranker  →  用问题重排，把"能直接回答"的片段提到前面</pre>
   <tr><td>预算自愈</td><td>截断时按 2.2 倍加预算重试，而不是回灌错误文本</td><td>消除"空输出"类失败</td></tr>
   <tr><td>语义缓存</td><td>0.95 阈值 + 落盘 JSONL</td><td>重复咨询零 token</td></tr>
   <tr><td>HTTP 直连</td><td>httpx 客户端统一 <span class="mono">trust_env=False</span></td><td>绕开本机代理导致的 TLS 中断</td></tr>
+  <tr><td>本地转写</td><td>faster-whisper small + int8 + VAD + 简体提示词；模型懒加载并缓存</td><td>18.9 秒录音约 6.7 ~ 12.4 秒出 4 段，无外部 API 成本</td></tr>
   <tr><td>前端分包</td><td>React 单独 chunk，路由级懒加载</td><td>首包 gzip 35.7 kB</td></tr>
 </table>
 <div class="note">
@@ -394,7 +445,9 @@ reranker  →  用问题重排，把"能直接回答"的片段提到前面</pre>
 
 <h3>5.1 会议纪要：从转写到可追踪的决议</h3>
 <p>
-  新建会议的入口接受两种输入：粘贴带时间戳的转写，或纯文本对话。前端会实时解析预览（识别
+  新建会议的入口接受三种输入：粘贴带时间戳的转写、纯文本对话，或上传录音（本地 faster-whisper 转写）。
+  模态框顶部可在「粘贴转写文本」和「上传录音（本地转写）」之间切换；录音转写完成后可逐段校对并填入下方转写框，
+  与原流程复用同一个解析预览。前端会实时解析预览（识别
   <span class="mono">[mm:ss]</span>、<span class="mono">说话人：</span> 前缀，无换行时按句聚合），
   确认后写入数据库再触发分析。分析默认走后台任务，页面每 2.6 秒轮询一次状态，不用干等。
 </p>
@@ -513,6 +566,13 @@ p90 = p50 × exp(1.2816 × σ)</pre>
   <tr><td>成本</td><td>$0.00645</td><td>$0.00547</td></tr>
 </table>
 <p>
+  录音链路另有一个真实音频冒烟脚本 <span class="mono">scripts/smoke_audio.py</span>：在隔离的临时 SQLite 上起服务，
+  注册临时账号 → 上传 18.9 秒录音 → 本地转写（4 段，耗时约 12.4 秒）→ 按前端规则解析为带时间戳的转写文本 →
+  新建会议（<span class="mono">source_type=audio</span>）→ 写入分段 → 同步分析 → 读回详情。
+  结果：状态 <span class="mono">ready</span>，3 条决议全部通过证据校验，2 条待办，4 段转写完整保留；
+  测试结束后临时库被删除，不污染演示数据。前端界面另在浏览器中核验了「上传录音（本地转写）」的完整交互。
+</p>
+<p>
   第一次跑出来待办是 0，原因是 critic 把 3 条待办全判掉了（转录里负责人说得很口语，critic 认为"证据不足"）。
   我们由此改了两处：提示词里明确"待办即使信息不全也用 keep_low_confidence，只有负责人和日期都无处可查才 drop"；
   代码里把"判掉"限制在决议类条目上，待办最多降置信度并在界面标"待确认"。
@@ -554,6 +614,17 @@ p90 = p50 × exp(1.2816 × σ)</pre>
   <span class="mono">LLM_BASE_URL</span>——换成任何 OpenAI 兼容端点（包括本地 Ollama）都能跑，
   没有 key 时自动降级为离线 Mock，界面仍可完整演示。
 </p>
+<p>
+  语音转写模型约 480 MB，不进 git。compose 已把宿主机 <span class="mono">../models</span> 挂到
+  <span class="mono">/app/models</span>：可以提前用
+  <span class="mono">docker compose run --rm -e HF_ENDPOINT=https://hf-mirror.com --entrypoint python api -c
+  "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small',
+  local_dir='/app/models/faster-whisper-small')"</span> 预下载（离线可用、首次转写即快）；不预下载时，
+  第一次转写会自动下载到 <span class="mono">models/hf-cache</span>。small + int8 单进程常驻约 1–1.5 GB 内存，
+  内存 ≤ 2 GB 的主机把镜像里 <span class="mono">--workers 2</span> 调成 1 或加 swap。
+  <span class="mono">ASR_MODEL_PATH / ASR_MODEL_SIZE / ASR_DEVICE / ASR_COMPUTE_TYPE / ASR_CPU_THREADS /
+  ASR_MAX_MB / ASR_MAX_MINUTES / ASR_INITIAL_PROMPT</span> 均可通过环境变量覆盖。
+</p>
 
 <h3>6.5 已知问题与取舍</h3>
 <table>
@@ -562,7 +633,8 @@ p90 = p50 × exp(1.2816 × σ)</pre>
   <tr><td>Critic 偶发过度保守</td><td>已限制"判掉"只作用于决议</td><td>给 critic 增加"必须引用原文才能 drop"的约束</td></tr>
   <tr><td>长会议（&gt; 1.4 万字）</td><td>分段摘要策略尚未完全实现，末尾可能截断</td><td>按议题分段做层次摘要（map-reduce）</td></tr>
   <tr><td>SQLite 并发</td><td>演示规模足够，写操作用 WAL</td><td>生产切 Postgres，已有 <span class="mono">DATABASE_URL</span> 开关</td></tr>
-  <tr><td>不支持语音直接上传</td><td>转写交给外部工具</td><td>接 whisper.cpp 本地转写</td></tr>
+  <tr><td>说话人分离未做</td><td>本地转写不区分说话人（speaker 留空，前端可手动补），说话人不参与证据校验</td><td>接入声纹聚类/说话人分离，并可手动合并分段</td></tr>
+  <tr><td>长音频转写</td><td>单文件限制 50 MB、60 分钟，超限直接拒绝并提示</td><td>分片转写 + 时间偏移合并 + 进度条</td></tr>
 </table>
 
 <h2 class="pagebreak">7　创新点</h2>
@@ -602,26 +674,34 @@ p90 = p50 × exp(1.2816 × σ)</pre>
   是我们自己测出来的反直觉结论，已经固化进默认策略。
 </p>
 
+<h4>（6）端侧语音转写 + 证据链一体化</h4>
+<p>
+  录音由本地 faster-whisper 转写，不把音频发往第三方语音服务；转写片段与手工转写同构，
+  录音来源与文本来源共用同一条证据链——决议引文仍要回查原文，证据不足仍降级为"未决"。
+  前端支持点时间戳回听、逐段改说话人与错别字后再送入流水线。模型可按需懒加载、可离线预置，
+  缺依赖时只关闭转写入口（503 提示）而不影响其余会议功能。
+</p>
+
 <h3>7.2 应用创新点</h3>
-<h4>（6）会议 → 任务 → 周报的闭环</h4>
+<h4>（7）会议 → 任务 → 周报的闭环</h4>
 <p>
   待办从会议里长出来，带着证据进看板，周报再从看板聚合。这条链路让"会上说的"和"这周做的"
   第一次对得上——任务卡片上能看到来源会议，周报能算出覆盖率（哪些任务有明确负责人和截止日）。
 </p>
 
-<h4>（7）Agent Trace 作为产品功能（而不是运维日志）</h4>
+<h4>（8）Agent Trace 作为产品功能（而不是运维日志）</h4>
 <p>
   普通用户也能看到六个 Agent 每一步做了什么、花了多少、证据通过几条。它把"黑箱"变成"可解释"，
   也让"AI 帮了多少忙"从主观感受变成可截图的数字（例如"证据覆盖率 93%，评审打分 88"）。
 </p>
 
-<h4>（8）P50/P90 双值工期与风险可视化</h4>
+<h4>（9）P50/P90 双值工期与风险可视化</h4>
 <p>
   不用单一预计时间，而是给区间：p50 是"大概率"，p90 是"要做好拖到这时候的准备"，
   模糊动词会显著拉宽区间。看板上用进度条呈现，负责人一眼能看出哪张卡最危险。
 </p>
 
-<h4>（9）脱敏网关 + 成本可见，让 AI 敢在真实办公场景用</h4>
+<h4>（10）脱敏网关 + 成本可见，让 AI 敢在真实办公场景用</h4>
 <p>
   敏感信息在出网前替换、返回后还原；每一分钱花在哪个 Agent 上都可查。
   这两件事不是功能点，是"团队敢不敢把它放进日常工作流"的前提。
@@ -639,7 +719,8 @@ p90 = p50 × exp(1.2816 × σ)</pre>
   每次修正都写进了代码注释——这也是我们坚持"保留完整 Git 历史"的原因：判断是有代价的，应该留下痕迹。
 </p>
 <p>
-  下一步的三件事：把长会议做成层次摘要（map-reduce），把语音转写接进来自建闭环，
+  下一步的三件事：把长会议做成层次摘要（map-reduce），把本轮已接通的本地语音转写升级为
+  带说话人分离与实时边录边转的闭环（见 §4.8），
   把知识库从"问答"扩展到"主动提醒"（例如发现新决议与旧文档冲突时提示）。
   再往后，我们希望它变成团队的"记忆层"——不是替人做决定，而是让每个决定都留得下证据。
 </p>
@@ -649,6 +730,7 @@ p90 = p50 × exp(1.2816 × σ)</pre>
   <tr><th style="width:52mm">接口</th><th style="width:14mm">方法</th><th>说明</th></tr>
   <tr><td>/api/auth/login</td><td>POST</td><td>邮箱 + 密码，返回 Bearer token（HMAC，7 天）</td></tr>
   <tr><td>/api/meetings</td><td>GET/POST</td><td>列表（含决议/待办/段落计数）、新建</td></tr>
+  <tr><td>/api/meetings/transcribe</td><td>POST</td><td>上传录音（multipart），本地 faster-whisper 转写为带时间戳片段；≤50 MB / ≤60 分钟，临时文件即删</td></tr>
   <tr><td>/api/meetings/{id}/segments</td><td>POST</td><td>写入转写片段，必须带 idx</td></tr>
   <tr><td>/api/meetings/{id}/analyze</td><td>POST</td><td>触发六 Agent 流水线，默认后台任务，<span class="mono">?sync=1</span> 同步</td></tr>
   <tr><td>/api/meetings/{id}/export</td><td>GET</td><td><span class="mono">fmt=md|docx</span></td></tr>
@@ -672,7 +754,7 @@ p90 = p50 × exp(1.2816 × σ)</pre>
 │  │  │  ├─ config.py               配置（pydantic-settings，.env 可选）
 │  │  │  ├─ db.py  models.py        14 张表、SQLite WAL
 │  │  │  ├─ deps.py  security.py    鉴权、工作区上下文
-│  │  │  ├─ routers/                auth meetings docs kb tasks insights prefs
+│  │  │  ├─ routers/                auth meetings transcribe docs kb tasks insights prefs
 │  │  │  └─ core/
 │  │  │     ├─ providers.py         模型接入（OpenAI 兼容 / Ollama / Mock）+ 降级
 │  │  │     ├─ structured.py        call_json 契约、预算自愈、记账
@@ -684,7 +766,8 @@ p90 = p50 × exp(1.2816 × σ)</pre>
 │  │  │     ├─ cache.py             语义缓存（JSONL 落盘）
 │  │  │     ├─ guard.py             PII 脱敏与还原
 │  │  │     ├─ trace.py             Run / RunStep 记账
-│  │  │     └─ prompts.py           十个 Agent 的提示词
+│  │  │     ├─ prompts.py           十个 Agent 的提示词
+│  │  │     └─ asr.py                本地语音转写（faster-whisper，懒加载 + int8）
 │  │  ├─ seed/demo.py               演示数据（3 会 16 任务 3 资料 14 天历史）
 │  │  └─ tests/test_core.py         20 条单元测试
 │  └─ web/
@@ -692,10 +775,11 @@ p90 = p50 × exp(1.2816 × σ)</pre>
 │        ├─ pages/                  12 个页面
 │        ├─ components/             AppShell、ui、charts
 │        └─ lib/                    api、format、hooks、transcript
-├─ scripts/                         bench_pipeline / eval_quality / bench_reasoning / smoke / diag_writer
+├─ models/                          faster-whisper 模型目录（可选，不入库）
+├─ scripts/                         bench_pipeline / eval_quality / bench_reasoning / smoke / smoke_audio / diag_writer
 ├─ deploy/                          Dockerfile、docker-compose、Caddyfile、README
 └─ docs/                            技术文档、演讲稿、任务清单</pre>
 
-<footer>智协台 AgentDesk · 技术文档 v1.0 · 孟嘉祺　杜春晓</footer>
+<footer>智协台 AgentDesk · 技术文档 v1.1 · 孟嘉祺　杜春晓</footer>
 </body>
 </html>

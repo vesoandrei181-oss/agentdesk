@@ -11,3 +11,6 @@ python-docx==1.1.2
 pytest==8.3.4
 ruff==0.8.4
 email-validator==2.2.0
+# 本地语音转写（可选）：faster-whisper 1.2.1 不兼容 PyAV 15+，固定在 13.1.0
+faster-whisper==1.2.1
+av==13.1.0

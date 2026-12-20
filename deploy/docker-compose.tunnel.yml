@@ -30,8 +30,17 @@ services:
       TOKEN_BUDGET: ${TOKEN_BUDGET:-12000}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://agentdesk.2007116.xyz}
       SECRET_KEY: ${SECRET_KEY:-please-change-this-in-production}
+      ASR_MODEL_PATH: ${ASR_MODEL_PATH:-}
+      ASR_MODEL_SIZE: ${ASR_MODEL_SIZE:-small}
+      ASR_DEVICE: ${ASR_DEVICE:-cpu}
+      ASR_COMPUTE_TYPE: ${ASR_COMPUTE_TYPE:-int8}
+      ASR_CPU_THREADS: ${ASR_CPU_THREADS:-0}
+      ASR_MAX_MB: ${ASR_MAX_MB:-50}
+      ASR_MAX_MINUTES: ${ASR_MAX_MINUTES:-60}
     volumes:
       - ../data:/app/data
+      # faster-whisper 模型目录（约 480 MB），不入库，容器重建不丢
+      - ../models:/app/models
     ports:
       # 只绑回环：公网无法直连，走 cloudflared 隧道
       - "127.0.0.1:8000:8000"

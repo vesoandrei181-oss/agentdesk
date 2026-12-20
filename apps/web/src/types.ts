@@ -58,6 +58,17 @@ export interface Segment {
   confidence?: number;
 }
 
+export interface AsrResult {
+  ok: boolean;
+  filename: string;
+  segments: Segment[];
+  duration_ms: number;
+  language: string;
+  language_probability: number;
+  model: string;
+  elapsed_ms: number;
+}
+
 export interface Topic {
   title: string;
   summary?: string;

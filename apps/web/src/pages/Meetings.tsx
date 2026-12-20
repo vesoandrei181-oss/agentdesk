@@ -7,6 +7,7 @@ import { useAsync, useDebounced } from '@/lib/hooks';
 import { fmtDate, fmtDuration, fmtStamp, STATUS_META } from '@/lib/format';
 import { DEMO_TRANSCRIPT, parseTranscript } from '@/lib/transcript';
 import { Avatar, EmptyState, ErrorBox, Loading, Modal, SectionTitle, useToast } from '@/components/ui';
+import { AudioImport } from '@/components/AudioImport';
 
 export function MeetingsPage() {
   const list = useAsync(() => api.meetings(), []);
@@ -111,6 +112,7 @@ function CreateMeetingModal({ open, onClose, onCreated }: { open: boolean; onClo
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [attendees, setAttendees] = useState('孟嘉祺, 杜春晓, 赵鹏');
   const [raw, setRaw] = useState(DEMO_TRANSCRIPT);
+  const [mode, setMode] = useState<'paste' | 'audio'>('paste');
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState('');
 
@@ -149,7 +151,7 @@ function CreateMeetingModal({ open, onClose, onCreated }: { open: boolean; onClo
       open={open}
       onClose={onClose}
       title="新建会议纪要"
-      desc="支持粘贴转写文本；也接受带 [mm:ss] 时间戳与「说话人：」前缀的格式。"
+      desc="粘贴转写文本，或上传会议录音在本地转写；文本保留 [mm:ss] 时间戳与「说话人：」前缀。"
       width="max-w-3xl"
       footer={
         <>
@@ -180,12 +182,38 @@ function CreateMeetingModal({ open, onClose, onCreated }: { open: boolean; onClo
         </div>
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <label className="label !mb-0">转写文本</label>
+            <div className="inline-flex rounded-lg bg-ink-100 p-0.5 text-[12px]">
+              <button
+                type="button"
+                className={clsx(
+                  'rounded-md px-2.5 py-1 font-medium transition',
+                  mode === 'paste' ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-700',
+                )}
+                onClick={() => setMode('paste')}
+              >
+                粘贴转写文本
+              </button>
+              <button
+                type="button"
+                className={clsx(
+                  'rounded-md px-2.5 py-1 font-medium transition',
+                  mode === 'audio' ? 'bg-white text-ink-900 shadow-sm' : 'text-ink-500 hover:text-ink-700',
+                )}
+                onClick={() => setMode('audio')}
+              >
+                上传录音（本地转写）
+              </button>
+            </div>
             <span className="text-[11px] text-ink-400">
               已解析 {parsed.length} 段
               {parsed.length > 0 && ` · ${fmtStamp(parsed[0].start_ms)} → ${fmtStamp(parsed[parsed.length - 1].end_ms)}`}
             </span>
           </div>
+          {mode === 'audio' && (
+            <div className="mb-2.5">
+              <AudioImport onApply={setRaw} />
+            </div>
+          )}
           <textarea
             className="input h-56 resize-none font-mono text-[12px] leading-6"
             value={raw}

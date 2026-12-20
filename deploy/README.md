@@ -43,7 +43,27 @@ LLM_API_KEY=sk-你的key SITE_ADDRESS=agentdesk.2007116.xyz bash deploy/deploy.s
 - `caddy`：自动申请 Let's Encrypt 证书，反代 80/443；
 - 数据卷 `./data`：SQLite、上传文件、缓存都落在这里，容器重建不丢。
 
-## 三、Cloudflare 命名隧道 + 自有域名
+## 三、语音转写（ASR）
+
+会议纪要支持直接上传录音，由后端本地 faster-whisper 转写（不经过第三方语音服务）。
+
+- 依赖：`faster-whisper==1.2.1`、`av==13.1.0` 已写进 `apps/api/requirements.txt`，Docker 镜像构建时自动安装；
+- 模型：约 480 MB，不进 git。两种放法：
+  - 自动：第一次点「开始转写」时下载到 `models/hf-cache`（容器内 `/app/models/hf-cache`，已挂卷）；
+  - 推荐：提前放到固定目录，离线/内网可用：
+
+```bash
+# 在仓库根目录执行（用镜像里的 Python 环境下载，不要求宿主机装东西）
+docker compose -f deploy/docker-compose.yml run --rm \
+  -e HF_ENDPOINT=https://hf-mirror.com --entrypoint python api -c \
+  "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', local_dir='/app/models/faster-whisper-small')"
+```
+
+- 内存：small + int8 单进程首次转写后约 1–1.5 GB 常驻；镜像默认 `--workers 2`，小内存机器（≤ 2 GB）建议改成 1 个 worker 或加 swap；
+- 验收：新建会议 → 「上传录音（本地转写）」→ 选 10 秒左右的录音 → 开始转写，能看到分段即通；
+- 不用录音：不装模型也不影响文本粘贴和其余功能；缺依赖时接口返回 503，前端会提示原因。
+
+## 四、Cloudflare 命名隧道 + 自有域名
 
 不想开服务器端口时用这个，需要登录一次 Cloudflare 账号：
 
@@ -54,7 +74,7 @@ LLM_API_KEY=sk-你的key SITE_ADDRESS=agentdesk.2007116.xyz bash deploy/deploy.s
 .\cloudflared.exe tunnel run --url http://127.0.0.1:8000 agentdesk
 ```
 
-## 四、评审账号
+## 五、评审账号
 
 | 账号 | 密码 | 角色 |
 | --- | --- | --- |
@@ -64,7 +84,7 @@ LLM_API_KEY=sk-你的key SITE_ADDRESS=agentdesk.2007116.xyz bash deploy/deploy.s
 演示数据包含 3 场会议、11 条决议、16 条任务、3 份知识库资料，登录即可看到完整看板，
 不需要现场等模型跑。
 
-## 五、环境变量
+## 六、环境变量
 
 见仓库根目录 `.env.example`，关键项：
 
@@ -76,3 +96,6 @@ LLM_API_KEY=sk-你的key SITE_ADDRESS=agentdesk.2007116.xyz bash deploy/deploy.s
 | `DATABASE_URL` | 默认 SQLite，换 PG 只改这一行 |
 | `SEMANTIC_CACHE_THRESHOLD` | 语义缓存阈值，默认 0.95 |
 | `PII_MASK` | 是否开启脱敏网关，默认 1 |
+| `ASR_MODEL_PATH` | 本地 Whisper 模型目录；留空则用 `models/faster-whisper-<size>` |
+| `ASR_MODEL_SIZE` / `ASR_DEVICE` / `ASR_COMPUTE_TYPE` | 默认 `small` / `cpu` / `int8` |
+| `ASR_MAX_MB` / `ASR_MAX_MINUTES` | 录音文件大小与时长上限，默认 50 MB / 60 分钟 |

@@ -29,7 +29,7 @@
 | 模块 | 说明 | 截图 |
 |---|---|---|
 | 工作台 | KPI（会议/决议/证据覆盖率/节省工时）、14 天分析趋势、Agent 调用分布、最近会议、需关注任务 | [01](docs/screenshots/01-dashboard.png) |
-| 会议纪要 | 贴转写 → 六 Agent 流水线 → 议题脉络、决议、待办、摘要；导出 Markdown / Word | [02](docs/screenshots/02-meeting-summary.png) |
+| 会议纪要 | 贴转写或上传录音（本地 faster-whisper 转写，逐段校对、点时间戳跳录音）→ 六 Agent 流水线 → 议题脉络、决议、待办、摘要；导出 Markdown / Word | [02](docs/screenshots/02-meeting-summary.png) |
 | 证据链 | 每条结论挂原文引文、说话人、时间点、置信度；无证据条目降级为"未决" | [03](docs/screenshots/03-evidence-chain.png) |
 | Agent Trace | 六个 Agent 逐步的输入摘要、输出摘要、token、耗时、命中缓存、证据条数 | [04](docs/screenshots/04-agent-trace.png) |
 | 智能写作 | 一句话指令 → **补丁级**修改建议（改哪句/改成什么/为什么），逐条勾选后应用，附文本体检 | [05](docs/screenshots/05-writer-diff.png) |
@@ -52,6 +52,7 @@
 ┌────────────────────────── FastAPI ─────────────────────────────┐
 │ apps/api/app/core（自研编排核，无 Agent 框架）                  │
 │  · providers   DeepSeek / OpenAI 兼容 / Ollama / Mock（可插拔） │
+│  · asr         本地 faster-whisper 转写（VAD + 简体提示词）       │
 │  · pipeline    Scribe → Segmenter → Decider → Planner →        │
 │                Critic → Composer（decider/planner 并行）        │
 │  · structured  call_json 契约：容错解析 → 自愈重试 → 预算自愈   │
@@ -83,6 +84,7 @@
 | 写作补丁定位成功率 | **100%**（23/23 条补丁） | `data/eval_report.md` |
 | 单元测试 | **20 passed**（`pytest -q`，无网络无数据库） | `apps/api/tests/test_core.py` |
 | 单次会议成本 | **≈ $0.005~0.006**（3373 输入 / 5040 输出 token） | 运行观测页 |
+| 本地语音转写（small，CPU int8） | 18.9s 录音 → 4 段，约 **6.7~12.4s**（含首次模型加载） | `data/asr_test/sample.mp3`、`scripts/smoke_audio.py` |
 
 ## 5. 快速开始
 
@@ -93,6 +95,9 @@ git clone <repo-url> && cd agentdesk
 python -m venv .venv
 .venv/Scripts/activate                  # macOS / Linux: source .venv/bin/activate
 pip install -r apps/api/requirements.txt
+# 本地语音转写模型（约 480 MB，可选）：首次转写时自动下载到 models/hf-cache；
+# 想提前下到固定目录（离线部署也用它）：
+#   HF_ENDPOINT=https://hf-mirror.com python -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', local_dir='models/faster-whisper-small')"
 
 # 2) 配置（复制后用你自己的 key；没有 key 也能跑 mock）
 cp .env.example .env
@@ -124,19 +129,19 @@ agentdesk/
 ├─ apps/
 │  ├─ api/
 │  │  ├─ app/
-│  │  │  ├─ core/        providers pipeline structured rag writer predict
+│  │  │  ├─ core/        providers pipeline structured rag writer predict asr
 │  │  │  │               routing cache guard trace embedding prompts mock_fixtures
-│  │  │  ├─ routers/     auth meetings docs kb tasks insights prefs
+│  │  │  ├─ routers/     auth meetings transcribe docs kb tasks insights prefs
 │  │  │  ├─ models.py    14 张表的 ORM 定义
 │  │  │  ├─ security.py  PBKDF2 + HMAC token
 │  │  │  └─ main.py      CORS / 路由注册 / 静态托管 / SPA 回退
 │  │  ├─ seed/demo.py    演示数据（手写转写 + 人工核对结论，不消耗模型）
 │  │  └─ tests/          pytest 单测
 │  └─ web/
-│     └─ src/            pages(12) components lib hooks types.ts
+│     └─ src/            pages(12) components(AudioImport 等) lib hooks types.ts
 ├─ docs/                 技术文档（PDF/HTML）、演讲逐字稿、截图、评测与压测产物
 ├─ deploy/               Dockerfile / docker-compose / Caddyfile / 隧道说明
-├─ scripts/              bench_pipeline / bench_reasoning / eval_quality / make_pdf / make_video
+├─ scripts/              bench_pipeline / bench_reasoning / eval_quality / smoke_audio / make_pdf / make_video
 └─ .github/workflows/ci.yml
 ```
 
@@ -154,6 +159,12 @@ agentdesk/
 | `PII_MASK` | `1` 开启 PII 脱敏网关 |
 | `SEMANTIC_CACHE_THRESHOLD` | 语义缓存命中阈值，默认 `0.95` |
 | `TOKEN_BUDGET` | 单次调用 token 预算上限 |
+| `ASR_MODEL_PATH` | 本地 Whisper 模型目录；留空时依次找 `models/faster-whisper-<size>`，再退回按模型名自动下载 |
+| `ASR_MODEL_SIZE` | 模型规格，默认 `small`（约 480 MB） |
+| `ASR_DEVICE` / `ASR_COMPUTE_TYPE` | 默认 `cpu` / `int8`；有 GPU 可改 `cuda` / `float16` |
+| `ASR_CPU_THREADS` | 转写线程数，`0` 表示 `min(8, CPU 核数)` |
+| `ASR_MAX_MB` / `ASR_MAX_MINUTES` | 单文件大小 / 时长上限，默认 50 MB / 60 分钟 |
+| `ASR_INITIAL_PROMPT` | 转写提示词，默认要求输出简体中文与规范标点 |
 
 ## 8. 测试与评测
 
@@ -169,6 +180,9 @@ $env:PYTHONPATH="apps/api"; python scripts/bench_pipeline.py
 
 # 检索与写作质量评测
 $env:PYTHONPATH="apps/api"; python scripts/eval_quality.py
+
+# 录音导入全链路冒烟（转写 → 解析 → 建会 → 分析 → 读回；建议对着临时库的后端跑）
+python scripts/smoke_audio.py --base http://127.0.0.1:8010 --audio <一段会议录音.mp3>
 ```
 
 ## 9. 部署
@@ -183,9 +197,9 @@ $env:PYTHONPATH="apps/api"; python scripts/eval_quality.py
 
 | 材料 | 位置 | 说明 |
 |---|---|---|
-| 技术文档（PDF，21 页） | [docs/技术文档-智协台AgentDesk.pdf](docs/技术文档-智协台AgentDesk.pdf) | 项目概述、需求分析、系统架构、AI 技术方案（选型/集成/优化）、核心功能实现、测试与部署、创新点、附录接口清单 |
+| 技术文档（PDF，23 页） | [docs/技术文档-智协台AgentDesk.pdf](docs/技术文档-智协台AgentDesk.pdf) | 项目概述、需求分析、系统架构、AI 技术方案（选型/集成/优化）、核心功能实现、测试与部署、创新点、附录接口清单 |
 | 技术文档（可编辑源） | [docs/technical-report.html](docs/technical-report.html) | 由 `scripts/make_pdf.py` 两遍渲染成 PDF 并回填目录页码 |
-| 演示视频（5 分 20 秒 / 1080p） | `docs/演示视频-智协台AgentDesk.mp4` | 旁白 + 中文字幕，由 `scripts/make_video.py` 自动录制合成 |
+| 演示视频（5 分 30 秒 / 1080p） | `docs/演示视频-智协台AgentDesk.mp4` | 旁白 + 中文字幕，由 `scripts/make_video.py` 自动录制合成（含真实录音上传转写） |
 | 演讲稿 | [docs/演讲逐字稿.md](docs/演讲逐字稿.md) | 按时间点分段，可直接当视频旁白或现场讲解 |
 | 评分自评 | [docs/评分自评.md](docs/评分自评.md) | 六维逐项列证据，并标注自己认为还不够的地方 |
 | 交付清单 | [docs/交付清单.md](docs/交付清单.md) | 五项参赛材料对照 + 可复现数字 + 评委 3 分钟动线 |
